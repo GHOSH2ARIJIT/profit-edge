@@ -22,17 +22,12 @@ class PaperBroker(Broker):
     BUY fills at price * (1 + PAPER_SLIPPAGE_PCT / 100).
     SELL fills at price * (1 - PAPER_SLIPPAGE_PCT / 100).
     MARKET orders fill at current ltp from symbol_ltp_map.
+    LIMIT orders stay PENDING until LTP touches target price.
     """
 
     def __init__(
         self, initial_capital: float, symbol_ltp_map: dict
     ) -> None:
-        """Initialise paper broker.
-
-        Args:
-            initial_capital: Starting capital in INR.
-            symbol_ltp_map: Shared dict {symbol: ltp} updated on every tick.
-        """
         super().__init__()
         self.cash: float = initial_capital
         self.initial_capital: float = initial_capital
@@ -50,50 +45,91 @@ class PaperBroker(Broker):
         order_type: str,
         price: float = None,
     ) -> str:
-        """Place a simulated order.
-
-        Args:
-            symbol: NSE symbol string.
-            side: 'BUY' or 'SELL'.
-            qty: Number of shares.
-            order_type: 'LIMIT' or 'MARKET'.
-            price: Limit price (used for LIMIT orders).
-
-        Returns:
-            Unique order_id string.
-        """
         await asyncio.sleep(0)  # Yield point
 
         order_id = f"PAPER-{uuid4().hex[:8].upper()}"
 
-        # Determine fill price
-        if order_type == "MARKET":
-            ltp = self.symbol_ltp_map.get(symbol, 0.0)
-            if ltp <= 0:
-                logger.warning(
-                    f"REJECT {symbol} {qty} — no LTP available for MARKET order"
-                )
-                self.orders[order_id] = {
-                    "order_id": order_id,
-                    "symbol": symbol,
-                    "side": side,
-                    "qty": qty,
-                    "status": "REJECTED",
-                    "filled_qty": 0,
-                    "filled_price": 0.0,
-                    "timestamp": time.time(),
-                }
-                return order_id
-            fill_price = ltp
-        else:
-            fill_price = price if price else 0.0
+        if order_type == "LIMIT":
+            if price is None or price <= 0:
+                 logger.warning(f"REJECT {symbol} {qty} — LIMIT order needs price > 0")
+                 self.orders[order_id] = {
+                     "order_id": order_id,
+                     "symbol": symbol,
+                     "side": side,
+                     "qty": qty,
+                     "order_type": order_type,
+                     "limit_price": 0.0,
+                     "status": "REJECTED",
+                     "filled_qty": 0,
+                     "filled_price": 0.0,
+                     "timestamp": time.time(),
+                 }
+                 return order_id
+                 
+            self.orders[order_id] = {
+                "order_id": order_id,
+                "symbol": symbol,
+                "side": side,
+                "qty": qty,
+                "order_type": order_type,
+                "limit_price": price,
+                "status": "PENDING",
+                "filled_qty": 0,
+                "filled_price": 0.0,
+                "timestamp": time.time(),
+            }
+            logger.info(
+                f"PAPER {side} {symbol} qty={qty} @ LIMIT ₹{price:.2f} "
+                f"| status=PENDING | order_id={order_id}"
+            )
+            return order_id
 
-        # Apply slippage
+        # MARKET order logic
+        ltp = self.symbol_ltp_map.get(symbol, 0.0)
+        if ltp <= 0:
+            logger.warning(
+                f"REJECT {symbol} {qty} — no LTP available for MARKET order"
+            )
+            self.orders[order_id] = {
+                "order_id": order_id,
+                "symbol": symbol,
+                "side": side,
+                "qty": qty,
+                "order_type": order_type,
+                "status": "REJECTED",
+                "filled_qty": 0,
+                "filled_price": 0.0,
+                "timestamp": time.time(),
+            }
+            return order_id
+            
+        self.orders[order_id] = {
+            "order_id": order_id,
+            "symbol": symbol,
+            "side": side,
+            "qty": qty,
+            "order_type": order_type,
+            "status": "PENDING", # Setup for internal fill
+            "filled_qty": 0,
+            "filled_price": 0.0,
+            "timestamp": time.time(),
+        }
+        
+        self._execute_simulated_fill(order_id, ltp)
+        return order_id
+
+    def _execute_simulated_fill(self, order_id: str, fill_price: float) -> None:
+        """Process internal math for executing a fill and securely updating states."""
+        order = self.orders[order_id]
+        symbol = order["symbol"]
+        side = order["side"]
+        qty = order["qty"]
+
+        # Apply simulated slippage
         if side == "BUY":
             fill_price = fill_price * (1 + config.PAPER_SLIPPAGE_PCT / 100)
         else:
             fill_price = fill_price * (1 - config.PAPER_SLIPPAGE_PCT / 100)
-
         fill_price = round(fill_price, 2)
 
         # Check cash for BUY orders
@@ -104,23 +140,12 @@ class PaperBroker(Broker):
                     f"REJECT {symbol} {qty} — insufficient cash "
                     f"(need ₹{required:,.0f}, have ₹{self.cash:,.0f})"
                 )
-                self.orders[order_id] = {
-                    "order_id": order_id,
-                    "symbol": symbol,
-                    "side": side,
-                    "qty": qty,
-                    "status": "REJECTED",
-                    "filled_qty": 0,
-                    "filled_price": 0.0,
-                    "timestamp": time.time(),
-                }
-                return order_id
+                order["status"] = "REJECTED"
+                return
 
-        # Simulate immediate fill
         if side == "BUY":
             self.cash -= fill_price * qty
             if symbol in self.positions:
-                # Average into existing position
                 pos = self.positions[symbol]
                 total_qty = pos["qty"] + qty
                 avg_price = (
@@ -140,38 +165,23 @@ class PaperBroker(Broker):
             if symbol in self.positions:
                 pos = self.positions[symbol]
                 sell_qty = min(qty, pos["qty"])
-                pnl = (fill_price - pos["entry_price"]) * sell_qty
                 self.cash += fill_price * sell_qty
                 pos["qty"] -= sell_qty
                 if pos["qty"] <= 0:
                     del self.positions[symbol]
 
-        self.orders[order_id] = {
-            "order_id": order_id,
-            "symbol": symbol,
-            "side": side,
-            "qty": qty,
-            "status": "FILLED",
-            "filled_qty": qty,
-            "filled_price": fill_price,
-            "timestamp": time.time(),
-        }
-
-        self.order_log.append(self.orders[order_id])
+        order["status"] = "FILLED"
+        order["filled_qty"] = qty
+        order["filled_price"] = fill_price
+        
+        self.order_log.append(order)
 
         logger.info(
             f"PAPER {side} {symbol} qty={qty} @ ₹{fill_price:.2f} "
             f"| order_id={order_id}"
         )
 
-        return order_id
-
     async def cancel_order(self, order_id: str) -> bool:
-        """Cancel a pending order.
-
-        In paper mode, orders fill instantly, so this only matters for
-        orders that haven't been filled (status=PENDING).
-        """
         await asyncio.sleep(0)
 
         if order_id in self.orders:
@@ -183,14 +193,25 @@ class PaperBroker(Broker):
         return False
 
     async def get_order_status(self, order_id: str) -> dict:
-        """Get order status.
-
-        Returns:
-            Dict with: order_id, status, filled_qty, filled_price, timestamp.
-        """
         await asyncio.sleep(0)
 
         if order_id in self.orders:
+            order = self.orders[order_id]
+            if order["status"] == "PENDING" and order.get("order_type") == "LIMIT":
+                # Check limit logic
+                ltp = self.symbol_ltp_map.get(order["symbol"], 0.0)
+                if ltp > 0:
+                    should_fill = False
+                    limit_price = order["limit_price"]
+                    if order["side"] == "BUY" and ltp <= limit_price:
+                        should_fill = True
+                    elif order["side"] == "SELL" and ltp >= limit_price:
+                        should_fill = True
+                    
+                    if should_fill:
+                        # Price is favorable, assume filled at the limit price
+                        self._execute_simulated_fill(order_id, limit_price)
+                        
             return self.orders[order_id].copy()
 
         return {
@@ -202,11 +223,6 @@ class PaperBroker(Broker):
         }
 
     async def get_positions(self) -> list[dict]:
-        """Get all current simulated positions.
-
-        Returns:
-            List of position dicts with unrealised PnL updated.
-        """
         await asyncio.sleep(0)
 
         result = []
@@ -225,11 +241,6 @@ class PaperBroker(Broker):
         return result
 
     async def get_account_equity(self) -> float:
-        """Get total account equity = cash + position market value.
-
-        Returns:
-            Total equity as float.
-        """
         await asyncio.sleep(0)
 
         position_value = sum(
@@ -240,5 +251,4 @@ class PaperBroker(Broker):
         return self.cash + position_value
 
     def record_last_status_poll(self) -> None:
-        """Update last broker poll timestamp for health monitor [P1]."""
         self.last_broker_poll_ts = time.time()

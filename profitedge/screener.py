@@ -31,6 +31,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 
 import pytz
+from profitedge.utils.event_calendar import get_next_day_results
 
 # Force UTF-8 stdout on Windows
 if sys.platform == "win32":
@@ -69,7 +70,7 @@ MAX_SINGLE_DAY_CHANGE_PCT = 50.0     # Reject if any single day moved > 50%
 
 # ─── Stage 2: QIB Footprint (RVOL & Strong Close) ───────────────────────────
 QIB_SMA_PERIOD = 20             # 20-day Simple Moving Average
-QIB_RVOL_MULT = 1.5             # RVOL multiplier (volume >= SMA20 * 3.5)
+QIB_RVOL_MULT = 2       # RVOL multiplier (volume >= SMA20 * 3.5)
 
 # ─── Output ──────────────────────────────────────────────────────────────────
 MAX_OUTPUT_STOCKS = 10          # Maximum stocks in watchlists.csv
@@ -78,9 +79,11 @@ MAX_PER_SECTOR = 2              # Sector diversity cap in final output
 
 # ─── Fallback large caps (always liquid, always tradeable) ───────────────────
 FALLBACK_LARGECAPS = [
-    ("RELIANCE", "NIFTYENERGY"),
-    ("HDFCBANK", "NIFTYBANK"),
-    ("INFY", "NIFTYIT"),
+    ("TATAMOTORS", "NIFTYAUTO"),
+    ("SUNPHARMA", "NIFTYPHARMA"),
+    ("BAJFINANCE", "NIFTYFIN"),
+    ("TATAPOWER", "NIFTYENERGY"),
+    ("ADANIPORTS", "NIFTYINFRA"),
 ]
 
 # ─── Data fetch settings ────────────────────────────────────────────────────
@@ -197,11 +200,41 @@ ADDITIONAL_LIQUID_MIDS = [
     "COFORGE", "LTTS", "MPHASIS", "TATAELXSI", "KPITTECH",
 ]
 
+SMALL_CAP_EXTENSION = [
+    # Cement
+    "INDIACEM", "HEIDELBERG", "SAGAR", "JKLAKSHMI", "BURNPUR",
+    # Pharma / Lifesciences
+    "COHANCE", "BLUEJET", "SHALBY", "SUPRIYA", "KRSNAA",
+    "CAPLIPOINT", "NEULANDLAB", "FDC", "SOLARA", "PPLPHARMA",
+    # Auto Components
+    "TALBROS", "SEDEMAC", "JTEKTINDIA", "SUBROS", "JAMNAAUTO",
+    "GABRIEL", "SUPRAJIT", "PITTI", "KENNAMETAL", "GRINDWELL",
+    # Textiles
+    "NITINSPIN", "FILATEX", "GARFIBRES", "GOKEX", "RUCHIRA",
+    # Metals
+    "SHYAMMETL", "SARDAEN", "JAYASWAL", "ELECTCAST", "PRAKASH",
+    "SUNFLAG", "JINDALSAW",
+    # Consumer Durables
+    "EPACK", "SYMPHONY", "PGEL", "VOLTAMP",
+    # Logistics / Shipping
+    "SHREEJISPG", "SHREYAS", "VRLLOG",
+    # Hospitals
+    "HCG", "NARAYANA",
+    # Financial Services
+    "MONARCHMF", "KFINTECH", "CAMS",
+    # Tech
+    "NEWGEN", "NETWEB",
+    # Recent IPOs (not in any standard index)
+    "KAYNES", "IDEAFORGE", "SYRMA", "ETHOSLTD", "AVALON",
+    # Miscellaneous momentum
+    "KNWLMARI", "HBLPWR", "MANGINDST",
+]
+
 # ── Build deduplicated universe ──────────────────────────────────────────────
 def _build_universe() -> list[str]:
     """Build complete deduplicated NSE universe with .NS suffix."""
     raw = set()
-    for sym in NIFTY_MIDCAP_150 + NIFTY_SMALLCAP_250 + ADDITIONAL_LIQUID_MIDS:
+    for sym in NIFTY_MIDCAP_150 + NIFTY_SMALLCAP_250 + ADDITIONAL_LIQUID_MIDS + SMALL_CAP_EXTENSION:
         # Normalise: strip spaces, uppercase
         clean = sym.strip().upper()
         if clean:
@@ -594,6 +627,23 @@ def stage3_rank_and_cap(candidates: list[dict], max_output: int) -> list[dict]:
             + c["sma_trend_pct"] * 30.0
             + turnover_norm * 20.0
         )
+
+    # Boost scores for stocks with results tomorrow
+    try:
+        next_day_results = get_next_day_results()
+        if next_day_results:
+            logger.info(f"Tomorrow's results stocks: {next_day_results}")
+            
+            # Create a quick lookup for easier mapping
+            candidate_map = {c["ticker"]: c for c in candidates}
+            
+            for sym in next_day_results:
+                sym_ns = f"{sym}.NS"
+                if sym_ns in candidate_map:
+                    candidate_map[sym_ns]["score"] *= 1.30
+                    logger.info(f"  +30% score boost: {sym} (results tomorrow)")
+    except Exception as e:
+        logger.warning(f"Results boost skipped: {e}")
 
     # ── Sort by score descending ──────────────────────────────────────────
     candidates.sort(key=lambda x: x["score"], reverse=True)

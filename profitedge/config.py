@@ -45,11 +45,11 @@ SECTOR_INDEX_MAP = {
 }
 
 # ─── LIQUIDITY FILTERS (hard gates — ALL 5 must pass before signal) ───────────
-MIN_5MIN_TURNOVER_INR = 25_000_000      # ₹2.5cr minimum 5-min ₹ turnover
-MAX_SPREAD_PCT = 0.08                   # Max bid-ask spread % allowed
-MIN_BID_DEPTH_SHARES = 2_000            # Combined top-10 bid qty minimum
-MIN_PRICE_INR = 100.0                   # Reject penny stocks
-MAX_PRICE_INR = 10_000.0                # Reject illiquid ultra-high-price stocks
+MIN_5MIN_TURNOVER_INR = 5_000_000       # ₹50L minimum 5-min ₹ turnover
+MAX_SPREAD_PCT = 0.15                   # Max bid-ask spread % allowed
+MIN_BID_DEPTH_SHARES = 500              # Combined top-10 bid qty minimum
+MIN_PRICE_INR = 40.0                    # Reject penny stocks
+MAX_PRICE_INR = 8_000.0                 # Reject illiquid ultra-high-price stocks
 MAX_ORDER_PCT_OF_ADV = 0.10             # Our order ≤ 0.10% of 5-min ADV
 
 # ─── OPENING RANGE BREAKOUT (ORB) — EDGE 1 ────────────────────────────────────
@@ -57,15 +57,15 @@ ORB_WINDOW_START = "09:15"              # ORB formation begins
 ORB_WINDOW_END = "09:30"                # ORB formation ends; 15-min ORB
 ORB_BREAKOUT_CONFIRM_TICKS = 3          # Consecutive ticks above ORB High required
 ORB_MIN_RANGE_PCT = 0.25                # Reject < 0.25% range
-ORB_MAX_RANGE_PCT = 2.50                # Reject > 2.50% range (gap-trap risk)
+ORB_MAX_RANGE_PCT = 5.0                 # Reject > 5.00% range (gap-trap risk)
 ORB_VOLUME_SURGE_MULT = 1.5             # Breakout tick volume ≥ 1.5× ORB avg volume
 ORB_INVALIDATE_BELOW = True             # Invalidate if price drops below ORB Mid
 ORB_RETEST_WINDOW_SECS = 120            # Allow entry on first ORB retest within 120s
 
 # ─── VWAP CONFLUENCE — EDGE 2 ─────────────────────────────────────────────────
-VWAP_GAP_MIN_PCT = 0.05                 # Buy on VWAP retests, avoiding extensions
+VWAP_GAP_MIN_PCT = 0.20                 # Buy on VWAP retests, avoiding extensions
 VWAP_SLOPE_TICKS = 5                    # VWAP must be rising over last 5 VWAP snapshots
-VWAP_RETEST_TOLERANCE = 0.05            # Secondary entry: LTP within 0.05% of VWAP
+VWAP_RETEST_TOLERANCE = 0.1            # Secondary entry: LTP within 0.05% of VWAP
 
 # ─── ORDER FLOW ASYMMETRY — EDGE 3 ────────────────────────────────────────────
 OBI_MIN_THRESHOLD = 0.55                # Default OBI threshold for standard setups
@@ -104,7 +104,7 @@ PHASE_WINDOWS = {
     "LATE":  ("13:30", "14:30"),         # Fading session — max 1, high-RS only
     "CLOSE": ("14:30", "14:45"),         # Square-off only — zero new entries
 }
-MAX_POS_PER_PHASE = {"ORB": 0, "OPEN": 3, "MID": 6, "LATE": 2, "CLOSE": 0}
+MAX_POS_PER_PHASE = {"ORB": 0, "OPEN": 2, "MID": 6, "LATE": 2, "CLOSE": 0}
 
 # ─── RISK MANAGEMENT ──────────────────────────────────────────────────────────
 RISK_PER_TRADE_PCT = 1.00               # Risk 1.0% (Lower risk for volatile Smallcaps)
@@ -168,13 +168,13 @@ COOLDOWN_REFRESH_SECS = 1.0             # How often to sweep cooldown lock expir
 
 # ─── OVERNIGHT SCREENER SETTINGS ──────────────────────────────────────────────
 WATCHLIST_MAX_AGE_HOURS = 18            # Reject watchlist older than 18 hours
-SCREENER_MIN_AVG_VOL_20D = 400_000      # 20-day avg volume floor (4 lakh shares)
-SCREENER_MIN_AVG_PRICE = 100.0          # Minimum average price (no penny stocks)
-SCREENER_MIN_TURNOVER_CR = 25           # 20-day avg turnover floor in ₹ crores
+SCREENER_MIN_AVG_VOL_20D = 100_000      # 20-day avg volume floor (1 lakh shares)
+SCREENER_MIN_AVG_PRICE = 40.0           # Minimum average price (no penny stocks)
+SCREENER_MIN_TURNOVER_CR = 5            # 20-day avg turnover floor in ₹ crores
 SCREENER_MAX_DAY_CHANGE_PCT = 50.0      # Reject single-day >50% movers (gap monsters)
 SCREENER_SMA_PERIOD = 20                # Simple Moving Average period for trend
 SCREENER_RVOL_MULT = 1.5                # RVOL multiplier (volume >= SMA20 * 1.5, tightens to 2.0 if >10)
-SCREENER_MAX_OUTPUT = 10                # Maximum stocks in watchlists.csv
+SCREENER_MAX_OUTPUT = 12                # Maximum stocks in watchlists.csv
 SCREENER_FALLBACK_MIN = 3               # If fewer candidates, add large-cap fallbacks
 SCREENER_MAX_PER_SECTOR = 2             # Sector diversity cap in screener output
 SCREENER_WORKERS = 12                   # Parallel yfinance download threads

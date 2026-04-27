@@ -225,7 +225,7 @@ class OrderRouter:
                 )
             )
             # Check fill
-            await asyncio.sleep(0.1)
+            await asyncio.sleep(0.5)
             status1 = await self.broker.get_order_status(order1)
             self.broker.record_last_status_poll()
             if status1["status"] == "FILLED":
@@ -378,8 +378,8 @@ class OrderRouter:
 
                 self.session_pnl += pnl_amount
 
-                # Track consecutive wins/losses
-                if not partial or reason not in ("take_profit_1",):
+                # Track consecutive wins/losses only on full closes
+                if not partial:
                     if pnl_amount >= 0:
                         self.consecutive_losses = 0
                         self.consecutive_wins += 1
@@ -462,13 +462,7 @@ class OrderRouter:
 
     def _check_circuit_breakers(self) -> None:
         """Check and activate circuit breakers after exits."""
-        # Daily loss limit
-        if not self.daily_loss_halted:
-            # Compare against initial equity (conservative)
-            if self.session_pnl < 0 and abs(self.session_pnl) > 0:
-                # We'll check against actual equity in the main loop
-                # For now, use trade count heuristic
-                pass
+        # Daily loss limit is actively managed by RiskManager via check_daily_loss_limit() taking real equity.
 
         # Consecutive losses
         if (

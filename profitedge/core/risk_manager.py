@@ -163,17 +163,18 @@ class RiskManager:
                 symbol, partial_qty, "take_profit_1", partial=True
             )
 
-            # Update position state: TP1 hit + breakeven lock
+            # Update position state: TP1 hit + breakeven lock (slightly above breakeven to cover fees)
             snap_updated = self.state_store.get_snapshot(symbol)
             pos = snap_updated.get("position")
             if pos:
                 pos["tp1_hit"] = True
-                pos["sl"] = entry_price  # Move SL to breakeven
+                # Lock SL slightly above entry to ensure gross profitability
+                pos["sl"] = round(entry_price * 1.002, 2)
                 pos["breakeven_moved"] = True
                 self.state_store.set_position(symbol, pos)
 
             logger.info(
-                f"TP1 HIT — 50% out, SL moved to breakeven for {symbol}"
+                f"TP1 HIT — 50% out, SL moved slightly above breakeven for {symbol} ({entry_price:.2f} -> {pos['sl']:.2f})"
             )
             # Do NOT return — keep monitoring remaining position
 

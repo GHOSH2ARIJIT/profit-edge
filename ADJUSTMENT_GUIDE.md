@@ -172,7 +172,7 @@ All thresholds are in `profitedge/config.py`. Key knobs to adjust:
 | `VWAP_GAP_MIN_PCT` | 0.20% | VWAP edge sensitivity |
 | `OBI_MIN_THRESHOLD` | 0.65 | Order book imbalance threshold |
 
-> **⚠️ WARNING**: Do NOT change these without backtesting first. Every threshold interacts with others. Run walk-forward optimisation on historical tick data before adjusting.
+> **⚠️ WARNING**: Do NOT change these without careful observation in Paper Trading first. Every threshold interacts with others. Monitor live market behavior in Paper Mode before adjusting live capital risk.
 
 ---
 

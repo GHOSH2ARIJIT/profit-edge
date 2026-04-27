@@ -191,18 +191,12 @@ class ORBTracker:
         if ltp > state.orb_high:
             state.breakout_tick_count += 1
 
-            # Volume surge check
-            vol_ok = (
-                state.orb_avg_vol > 0
-                and tick["volume"] >= state.orb_avg_vol * config.ORB_VOLUME_SURGE_MULT
-            )
-            state.breakout_volume_ok = vol_ok
+            # Volume surge check is deferred strictly to the Signal Engine 5-min bars.
+            vol_ok = True
+            state.breakout_volume_ok = True
 
-            # All three conditions met → confirm breakout
-            if (
-                state.breakout_tick_count >= config.ORB_BREAKOUT_CONFIRM_TICKS
-                and vol_ok
-            ):
+            # Conditions met → confirm breakout
+            if state.breakout_tick_count >= config.ORB_BREAKOUT_CONFIRM_TICKS:
                 state.breakout_confirmed = True
                 state.breakout_ts = epoch_now()
                 state.retest_eligible = True
@@ -240,6 +234,12 @@ class ORBTracker:
         if symbol not in self._states:
             return False
         s = self._states[symbol]
+        
+        # Check staleness
+        if config.ORB_RETEST_WINDOW_SECS > 0 and s.breakout_confirmed:
+             if epoch_now() - s.breakout_ts > config.ORB_RETEST_WINDOW_SECS:
+                 return False
+
         return (
             s.orb_formed
             and s.range_valid

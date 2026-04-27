@@ -46,6 +46,7 @@ from profitedge.utils.time_utils import (
     seconds_since,
 )
 from profitedge.utils.event_calendar import get_nse_results_today
+from profitedge.feeds.gap_scanner import run_gap_scan, get_gap_symbols_and_sectors
 
 # ─── Logging setup ────────────────────────────────────────────────────────────
 log_level = os.getenv("LOG_LEVEL", "INFO").upper()
@@ -178,6 +179,32 @@ async def main() -> None:
 
     # ── 4. Load watchlist ─────────────────────────────────────────────────
     watchlist_symbols, symbol_sectors = load_watchlist()
+
+    # ── 4b. Morning Gap Scanner ───────────────────────────────────────────────
+    ist_now = now_ist()
+    if ist_now.hour == 9 and ist_now.minute <= 20:
+        logger.info("Running morning gap scanner (09:00–09:20 window)...")
+        try:
+            gap_results = run_gap_scan()
+            if gap_results:
+                gap_syms, gap_secs = get_gap_symbols_and_sectors(gap_results)
+                print("\n" + "=" * 65)
+                print("  ⚡ GAP SCANNER — Adding to watchlist:")
+                for r in gap_results:
+                    print(f"     {r['symbol']:<18} +{r['gap_pct']:.1f}%  vol={r['vol_ratio']:.1f}x")
+                print("=" * 65 + "\n")
+                for sym in gap_syms:
+                    if sym not in watchlist_symbols:
+                        watchlist_symbols.insert(0, sym)
+                        symbol_sectors[sym] = gap_secs[sym]
+                logger.info(f"Gap scanner added {len(gap_syms)} symbols to watchlist")
+        except Exception as e:
+            logger.error(f"Gap scanner failed (non-fatal, continuing): {e}")
+    else:
+        logger.info(
+            f"Gap scanner skipped — outside 09:00–09:20 window "
+            f"(current: {ist_now.strftime('%H:%M')})"
+        )
 
     # ── 5. Build full symbol list ─────────────────────────────────────────
     sector_indices = list(set(config.SECTOR_INDEX_MAP.values()))

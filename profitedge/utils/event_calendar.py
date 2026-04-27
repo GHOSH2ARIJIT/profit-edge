@@ -39,48 +39,49 @@ def is_systemic_block_day() -> tuple[bool, str]:
     return bool(reason), reason
 
 
+def get_next_day_results() -> list[str]:
+    """Fetch TOMORROW's NSE results announcements.
+    Call this from screener.py so tomorrow's watchlist includes results stocks.
+    """
+    import datetime
+    tomorrow = datetime.date.today() + datetime.timedelta(days=1)
+    if tomorrow.weekday() == 5:   # Saturday → Monday
+        tomorrow += datetime.timedelta(days=2)
+    elif tomorrow.weekday() == 6: # Sunday → Monday
+        tomorrow += datetime.timedelta(days=1)
+    return _fetch_for_date(tomorrow)
+
+def _fetch_for_date(date) -> list[str]:
+    """Internal helper — same logic as get_nse_results_today() but for any date."""
+    try:
+        date_str = date.strftime("%d-%m-%Y")
+        headers = {"User-Agent": "Mozilla/5.0", "Referer": "https://www.nseindia.com"}
+        session = requests.Session()
+        session.get("https://www.nseindia.com", headers=headers, timeout=5)
+        url = (f"https://www.nseindia.com/api/corporate-announcements"
+               f"?index=equities&from_date={date_str}&to_date={date_str}")
+        resp = session.get(url, headers=headers, timeout=8)
+        if resp.status_code != 200:
+            return []
+        results = []
+        for item in resp.json():
+            desc = item.get("desc", "").lower()
+            symbol = item.get("symbol", "")
+            if any(kw in desc for kw in BULLISH_EVENT_KEYWORDS):
+                results.append(symbol)
+        return results
+    except Exception as e:
+        logger.warning(f"NSE fetch failed for {date}: {e}")
+        return []
+
 def get_nse_results_today() -> list[str]:
     """Fetch today's NSE corporate announcements.
 
     Returns list of symbols with results today — these are HIGH PRIORITY.
     Uses NSE's public corporate actions API (no auth needed).
     """
-    try:
-        today = datetime.date.today().strftime("%d-%m-%Y")
-        headers = {
-            "User-Agent": "Mozilla/5.0",
-            "Referer": "https://www.nseindia.com",
-        }
-        session = requests.Session()
-        session.get("https://www.nseindia.com", headers=headers, timeout=5)
-
-        url = (
-            f"https://www.nseindia.com/api/corporate-announcements"
-            f"?index=equities&from_date={today}&to_date={today}"
-        )
-        resp = session.get(url, headers=headers, timeout=8)
-
-        if resp.status_code != 200:
-            logger.warning(f"NSE announcements API returned {resp.status_code}")
-            return []
-
-        data = resp.json()
-        results_symbols = []
-        for item in data:
-            desc = item.get("desc", "").lower()
-            symbol = item.get("symbol", "")
-            if any(kw in desc for kw in BULLISH_EVENT_KEYWORDS):
-                results_symbols.append(symbol)
-                logger.info(
-                    f"EVENT: {symbol} has announcement today — "
-                    f"'{item.get('desc', '')}'"
-                )
-
-        return results_symbols
-
-    except Exception as e:
-        logger.warning(f"Event calendar fetch failed (non-critical): {e}")
-        return []
+    import datetime
+    return _fetch_for_date(datetime.date.today())
 
 
 def get_event_boost_factor(symbol: str, results_symbols: list[str]) -> float:
