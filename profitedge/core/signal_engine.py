@@ -263,26 +263,54 @@ class SignalEngine:
                 decision.blocked_by = "INDEX_WEAK"
                 return decision
 
-        # F8: ORB formed
-        if not orb_state.orb_formed:
-            decision.blocked_by = "ORB_NOT_FORMED"
-            return decision
-
-        # F9: Valid ORB breakout
-        if orb_state.invalidated:
-            decision.blocked_by = "ORB_INVALIDATED"
-            return decision
-        if not orb_tracker.is_valid_breakout(symbol):
-            decision.blocked_by = "ORB_NO_BREAKOUT"
-            return decision
-
         # ═══════════════════════════════════════════════════════════════════
-        #  THREE-EDGE CONJUNCTION
+        #  SHOCKER BYPASS — Level 2 Tape Override
         # ═══════════════════════════════════════════════════════════════════
+        tick_deque = snapshot.get("tick_deque")
+        tick_count = count_ticks_in_window(
+            tick_deque, config.TAPE_SPEED_WINDOW_SECS
+        ) if tick_deque else 0
 
-        trigger, edge_scores, blocked_reason = self._evaluate_three_edges(
-            symbol, snapshot, orb_state, results_symbols
-        )
+        obi_val = snapshot.get("obi") or 0.0
+        shocker_obi = obi_val >= config.SHOCKER_OBI_MIN
+        shocker_vol = snapshot.get("volume_ratio_5min", 0.0) >= (config.VOLUME_MULT_5MIN * 1.5)
+        shocker_tape = tick_count >= (config.TAPE_SPEED_MIN_TICKS * 1.5)
+
+        is_shocker = shocker_obi and shocker_vol and shocker_tape
+
+        if is_shocker:
+            logger.warning(
+                f"SHOCKER BYPASS INITIATED for {symbol}. OBI={obi_val:.2f}, "
+                f"Vol Ratio={snapshot.get('volume_ratio_5min', 0.0):.2f}"
+            )
+            trigger = True
+            edge_scores = {
+                "ORB_Breakout": True,
+                "VWAP_Confluence": True,
+                "OrderFlow_Asymmetry": True,
+            }
+            blocked_reason = "NONE"
+        else:
+            # F8: ORB formed
+            if not orb_state.orb_formed:
+                decision.blocked_by = "ORB_NOT_FORMED"
+                return decision
+    
+            # F9: Valid ORB breakout
+            if orb_state.invalidated:
+                decision.blocked_by = "ORB_INVALIDATED"
+                return decision
+            if not orb_tracker.is_valid_breakout(symbol):
+                decision.blocked_by = "ORB_NO_BREAKOUT"
+                return decision
+    
+            # ═══════════════════════════════════════════════════════════════════
+            #  THREE-EDGE CONJUNCTION
+            # ═══════════════════════════════════════════════════════════════════
+    
+            trigger, edge_scores, blocked_reason = self._evaluate_three_edges(
+                symbol, snapshot, orb_state, results_symbols
+            )
 
         decision.edge_scores = edge_scores
 

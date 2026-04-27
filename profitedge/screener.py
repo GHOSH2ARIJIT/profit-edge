@@ -62,9 +62,9 @@ IST = pytz.timezone("Asia/Kolkata")
 # ══════════════════════════════════════════════════════════════════════════════
 
 # ─── Stage 1: Liquidity Filters ──────────────────────────────────────────────
-MIN_AVG_VOL_20D = 400_000       # 20-day average volume > 4 lakh shares
-MIN_AVG_PRICE = 100.0           # Average price > ₹100 (no penny stocks)
-MIN_AVG_TURNOVER_20D = 25_00_00_000  # ₹25 crore daily turnover (25,00,00,000)
+MIN_AVG_VOL_20D = 400_000            # 20-day average volume > 4 lakh shares
+MIN_AVG_PRICE = 60.0                 # Average price > ₹30 (allow small caps)
+MIN_AVG_TURNOVER_20D = 10_00_00_000  # ₹10 crore daily turnover (illiquid is fine if spiking)
 MAX_SINGLE_DAY_CHANGE_PCT = 50.0     # Reject if any single day moved > 50%
 
 # ─── Stage 2: QIB Footprint (RVOL & Strong Close) ───────────────────────────

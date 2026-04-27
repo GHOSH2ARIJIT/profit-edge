@@ -56,19 +56,20 @@ MAX_ORDER_PCT_OF_ADV = 0.10             # Our order ≤ 0.10% of 5-min ADV
 ORB_WINDOW_START = "09:15"              # ORB formation begins
 ORB_WINDOW_END = "09:30"                # ORB formation ends; 15-min ORB
 ORB_BREAKOUT_CONFIRM_TICKS = 3          # Consecutive ticks above ORB High required
-ORB_MIN_RANGE_PCT = 0.20                # Reject < 0.20% range (no directional intent)
+ORB_MIN_RANGE_PCT = 0.25                # Reject < 0.25% range
 ORB_MAX_RANGE_PCT = 2.50                # Reject > 2.50% range (gap-trap risk)
 ORB_VOLUME_SURGE_MULT = 1.5             # Breakout tick volume ≥ 1.5× ORB avg volume
 ORB_INVALIDATE_BELOW = True             # Invalidate if price drops below ORB Mid
 ORB_RETEST_WINDOW_SECS = 120            # Allow entry on first ORB retest within 120s
 
 # ─── VWAP CONFLUENCE — EDGE 2 ─────────────────────────────────────────────────
-VWAP_GAP_MIN_PCT = 0.20                 # LTP must be ≥ 0.20% above VWAP
+VWAP_GAP_MIN_PCT = 0.05                 # Buy on VWAP retests, avoiding extensions
 VWAP_SLOPE_TICKS = 5                    # VWAP must be rising over last 5 VWAP snapshots
 VWAP_RETEST_TOLERANCE = 0.05            # Secondary entry: LTP within 0.05% of VWAP
 
 # ─── ORDER FLOW ASYMMETRY — EDGE 3 ────────────────────────────────────────────
-OBI_MIN_THRESHOLD = 0.65                # OBI threshold (real buyers dominating book)
+OBI_MIN_THRESHOLD = 0.55                # Default OBI threshold for standard setups
+SHOCKER_OBI_MIN = 0.65                  # Extreme OBI threshold for Volume Shocker Bypass (65% limit bids)
 TAPE_SPEED_WINDOW_SECS = 3              # Tape speed look-back window in seconds
 TAPE_SPEED_MIN_TICKS = 12               # Minimum hot-tape ticks in window
 VOLUME_MULT_5MIN = 1.5                  # 5-min volume ≥ 1.5× rolling 5-min average
@@ -88,9 +89,9 @@ VWAP_HISTORY_MAXLEN = 60                # VWAP snapshots for slope computation
 VIX_LOW_THRESHOLD = 12.0                # Below = calm market (normal sizing)
 VIX_HIGH_THRESHOLD = 20.0               # Above = elevated risk (reduced sizing)
 VIX_EXTREME_THRESHOLD = 25.0            # Above = halt ALL new entries immediately
-VIX_LOW_ATR_MULTIPLIER = 1.25           # Tighter SL in calm conditions
-VIX_MID_ATR_MULTIPLIER = 1.75           # Standard SL in normal conditions
-VIX_HIGH_ATR_MULTIPLIER = 2.25          # Wider SL in elevated volatility
+VIX_LOW_ATR_MULTIPLIER = 2.50           # Smallcaps need ROOM TO BREATHE during market pumps
+VIX_MID_ATR_MULTIPLIER = 3.00           # Stand SL = 3.00x (Absorbs wide smallcap spreads)
+VIX_HIGH_ATR_MULTIPLIER = 3.50          # Wider SL for extreme volume days
 VIX_LOW_SIZE_FACTOR = 1.00              # Full position in calm conditions
 VIX_MID_SIZE_FACTOR = 0.75              # 75% position in normal conditions
 VIX_HIGH_SIZE_FACTOR = 0.50             # Half position in elevated volatility
@@ -103,28 +104,28 @@ PHASE_WINDOWS = {
     "LATE":  ("13:30", "14:30"),         # Fading session — max 1, high-RS only
     "CLOSE": ("14:30", "14:45"),         # Square-off only — zero new entries
 }
-MAX_POS_PER_PHASE = {"ORB": 0, "OPEN": 1, "MID": 3, "LATE": 1, "CLOSE": 0}
+MAX_POS_PER_PHASE = {"ORB": 0, "OPEN": 3, "MID": 6, "LATE": 2, "CLOSE": 0}
 
 # ─── RISK MANAGEMENT ──────────────────────────────────────────────────────────
-RISK_PER_TRADE_PCT = 0.75               # Risk 0.75% of equity per trade
-MAX_POSITION_PCT = 15.0                 # Max 15% of equity in one position
-ATR_SL_MULTIPLIER = 1.75                # Default SL = 1.75× ATR (VIX-adjusted live)
-ATR_TP1_MULTIPLIER = 1.5                # Partial exit target = 1.5× ATR gain
-ATR_TP2_MULTIPLIER = 3.0                # Full exit target = 3.0× ATR gain
-PARTIAL_EXIT_PCT = 0.50                 # Exit 50% at TP1; let rest ride to TP2
+RISK_PER_TRADE_PCT = 1.00               # Risk 1.0% (Lower risk for volatile Smallcaps)
+MAX_POSITION_PCT = 15.0                 # Max 15% position per stock
+ATR_SL_MULTIPLIER = 2.50                # Base SL = 2.50× ATR
+ATR_TP1_MULTIPLIER = 2.00               # TP1 = 2.00× ATR (Realistic first target before pullbacks)
+ATR_TP2_MULTIPLIER = 3.50               # TP2 = 3.50× ATR (Capture the runner)
+PARTIAL_EXIT_PCT = 0.60                 # Exit 60% at TP1
 BREAKEVEN_R = 1.0                       # Move SL to entry after 1R profit
 TRAILING_STOP_ACTIVATE_R = 1.5          # Begin trailing stop at 1.5R profit
 TRAILING_STOP_ATR_TRAIL = 0.75          # Trail = 0.75× ATR below rolling peak
 DECAY_TIMEOUT_MINS = 5                  # Exit if position shows no progress
 DECAY_MIN_PNL_PCT = 0.15                # Decay threshold: < 0.15% gain after timeout
-MAX_CONCURRENT_POSITIONS = 3            # Hard cap across all symbols
+MAX_CONCURRENT_POSITIONS = 8            # Max 8 concurrent setups to blitz high-EV windows
 COOLDOWN_SECS = 300                     # 5-min per-symbol cooldown after any trade
 DAILY_LOSS_LIMIT_PCT = 2.5              # Halt if session loss > 2.5% of equity
 MAX_CONSECUTIVE_LOSSES = 3              # Halt after 3 consecutive losing trades
 RISK_POLL_MS = 200                      # Risk manager polling interval (ms)
 
 # ─── SECTOR CONCENTRATION LIMIT [P3] ──────────────────────────────────────────
-MAX_POSITIONS_PER_SECTOR = 1            # Max 1 open position per sector simultaneously
+MAX_POSITIONS_PER_SECTOR = 2            # Max 2 open positions per sector
                                         # Prevents correlated names acting as 1 oversized bet
 
 # ─── EXECUTION ────────────────────────────────────────────────────────────────

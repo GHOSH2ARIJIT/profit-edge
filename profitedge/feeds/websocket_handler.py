@@ -92,8 +92,8 @@ class WebSocketHandler:
         self.streamer = None
         self.mapper = get_mapper()
 
-        # Capture the asyncio loop so the Upstox background thread can send data into our async engine
-        self._loop = asyncio.get_running_loop()
+        # Capture the asyncio loop lazily in connect() since during setup the loop may not be running yet
+        self._loop = None
 
     def subscribe(self, symbols: list[str]) -> None:
         self._subscribed_symbols = list(symbols)
@@ -109,6 +109,9 @@ class WebSocketHandler:
         configuration = upstox_client.Configuration()
         configuration.access_token = self.access_token
         api_client = upstox_client.ApiClient(configuration)
+
+        if self._loop is None:
+            self._loop = asyncio.get_running_loop()
 
         instrument_keys = []
         skipped = []
@@ -181,8 +184,8 @@ class WebSocketHandler:
                         # Upstox doesn't strictly give tick-by-tick delta volume in the 'ff' mode easily
                         # It gives cumulative volume. The core engine ORBTracker already handles cumulative volume smartly.
                         cum_vol = 0
-                        if "marketLevel" in market_data and "volume" in market_data["marketLevel"]:
-                           cum_vol = int(market_data["marketLevel"]["volume"])
+                        if "vtt" in market_data and "volume" in market_data["vtt"]:
+                           cum_vol = int(market_data["vtt"]["volume"])
                            
                         timestamp = time.time()
                         if ltp > 0:
@@ -198,13 +201,13 @@ class WebSocketHandler:
                                 self.last_tick_ts = timestamp
 
                     # 2. Extract Bids/Asks for DEPTH
-                    if "marketLevel" in market_data and "bids" in market_data["marketLevel"]:
-                        ml = market_data["marketLevel"]
+                    if "depth" in market_data:
+                        d_info = market_data["depth"]
                         
                         raw_depth = {
                             "symbol": symbol,
-                            "bids": [(float(b.get("price", 0)), int(b.get("quantity", 0))) for b in ml.get("bids", [])],
-                            "asks": [(float(a.get("price", 0)), int(a.get("quantity", 0))) for a in ml.get("asks", [])]
+                            "bids": [(float(b.get("price", 0)), int(b.get("quantity", 0))) for b in d_info.get("buy", [])],
+                            "asks": [(float(a.get("price", 0)), int(a.get("quantity", 0))) for a in d_info.get("sell", [])]
                         }
                         depth = self.normalise_depth(raw_depth)
                         if depth:
